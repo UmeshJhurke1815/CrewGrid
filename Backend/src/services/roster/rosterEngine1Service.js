@@ -5,7 +5,7 @@ import { allocateEmployeesToSlots } from "./employeeAllocationService.js";
 import { validateRosterAllocations } from "./rosterValidationService.js";
 import { generateRosterEntries } from "./rosterEntryGenerationService.js";
 import { buildRosterGenerationSummary } from "./rosterGenerationSummaryService.js";
-import { RosterEntry } from "../../models/index.js";
+import { Roster, RosterEntry } from "../../models/index.js";
 
 import { createRosterConflict } from "../rosterConflictService.js";
 
@@ -30,6 +30,9 @@ const saveRosterConflicts = async (rosterId, conflicts) => {
   return savedConflicts;
 };
 
+const reportProgress = (rosterId, percent, stage, state = "running") =>
+  Roster.updateOne({ _id: rosterId }, { $set: { generationProgress: { state, percent, stage, updatedAt: new Date() } } });
+
 
 // ============================================
 // FUNCTION 2: GENERATE ROSTER USING ENGINE 1
@@ -42,6 +45,16 @@ export async function generateRosterWithEngine1(rosterId) {
     throw new Error("Roster ID is required.");
   }
 
+  // Claim the roster before doing any work, so two clicks cannot generate it
+  // twice.  The same data is also used by the UI for live progress.
+  const claimed = await Roster.findOneAndUpdate(
+    { _id: rosterId, status: "draft", "generationProgress.state": { $ne: "running" } },
+    { $set: { generationProgress: { state: "running", percent: 5, stage: "Loading scheduling data", updatedAt: new Date() } } },
+    { new: true }
+  );
+  if (!claimed) throw new Error("This roster is already being generated or cannot be generated.");
+
+  try {
   // 1. Load generation data.
   const generationData = await loadRosterGenerationData(rosterId);
 
@@ -65,6 +78,7 @@ export async function generateRosterWithEngine1(rosterId) {
       "This roster already contains entries. Duplicate generation is not allowed."
     );
   }
+  await reportProgress(rosterId, 25, "Building staffing slots");
 
   // 2. Generate staffing slots.
   const staffingSlots = generateStaffingSlots({
@@ -74,6 +88,7 @@ export async function generateRosterWithEngine1(rosterId) {
     brands,
     publicHolidays
   });
+  await reportProgress(rosterId, 45, "Assigning employees to shifts");
 
   // 3. Allocate employees using existing roster entries.
   const allocationResult = allocateEmployeesToSlots({
@@ -83,6 +98,7 @@ export async function generateRosterWithEngine1(rosterId) {
     availability,
     existingEntries
   });
+  await reportProgress(rosterId, 65, "Checking schedule rules and availability");
 
   // 4. Validate allocations using existing roster entries.
   const validationResult = validateRosterAllocations({
@@ -93,6 +109,7 @@ export async function generateRosterWithEngine1(rosterId) {
     availability,
     existingEntries
   });
+  await reportProgress(rosterId, 80, "Saving roster entries");
 
   // 5. Generate roster entries from valid allocations.
   const entryGenerationResult = await generateRosterEntries({
@@ -100,12 +117,14 @@ export async function generateRosterWithEngine1(rosterId) {
     validAllocations: validationResult.validAllocations,
     assignments
   });
+  await reportProgress(rosterId, 92, "Saving schedule issues");
 
   // 6. Persist detected conflicts.
   const savedConflicts = await saveRosterConflicts(
     roster._id,
     validationResult.conflicts
   );
+  await reportProgress(rosterId, 100, "Roster generation completed", "completed");
 
   // 7. Build generation summary.
   const summary = buildRosterGenerationSummary({
@@ -134,4 +153,8 @@ export async function generateRosterWithEngine1(rosterId) {
       savedConflicts
     }
   };
+  } catch (error) {
+    await reportProgress(rosterId, 0, error.message || "Roster generation failed", "failed");
+    throw error;
+  }
 }

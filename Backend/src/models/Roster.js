@@ -91,6 +91,15 @@ const rosterSchema = new mongoose.Schema(
     publishedAt: {
       type: Date,
       default: null
+    },
+
+    // This is deliberately stored on the roster so a browser can reconnect or
+    // refresh while the generator is running and still show its real stage.
+    generationProgress: {
+      state: { type: String, enum: ["idle", "running", "completed", "failed"], default: "idle" },
+      percent: { type: Number, default: 0, min: 0, max: 100 },
+      stage: { type: String, default: "Ready to generate" },
+      updatedAt: { type: Date, default: null }
     }
   },
   {

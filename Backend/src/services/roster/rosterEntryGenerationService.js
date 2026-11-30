@@ -3,6 +3,7 @@ import {
   createRosterEntry,
   getEntriesByRoster
 } from "../rosterEntryService.js";
+import { Roster, RosterEntry } from "../../models/index.js";
 
 function toId(value) {
   if (value && typeof value === "object" && value._id) {
@@ -101,44 +102,36 @@ export async function generateRosterEntries({
   const createdEntries = [];
   const failedAllocations = [];
 
+  // Allocation and validation have already checked these values.  Inserting
+  // them one at a time used to repeat 5+ queries per entry, which made a
+  // monthly roster unnecessarily slow.
+  const entryDocuments = [];
   for (const allocation of validAllocations) {
+    const assignment = findPrimaryAssignment(allocation, assignments);
+    if (!assignment) {
+      failedAllocations.push({ allocation, reason: "No matching active primary assignment was found." });
+      continue;
+    }
+    entryDocuments.push({
+      rosterId, employeeId: allocation.employeeId, brandId: allocation.brandId,
+      processId: allocation.processId, assignmentId: assignment._id,
+      workDate: allocation.workDate, shiftName: allocation.shiftName,
+      startTime: allocation.startTime, endTime: allocation.endTime,
+      crossesMidnight: allocation.endTime < allocation.startTime,
+      allocatedHours: (() => { const [sh, sm] = allocation.startTime.split(":").map(Number); const [eh, em] = allocation.endTime.split(":").map(Number); let minutes = (eh * 60 + em) - (sh * 60 + sm); if (minutes < 0) minutes += 1440; return minutes / 60; })(),
+      allocationType: "primary", source: "auto_generated", status: "scheduled"
+    });
+  }
+
+  if (entryDocuments.length) {
     try {
-      const assignment = findPrimaryAssignment(
-        allocation,
-        assignments
-      );
-
-      if (!assignment) {
-        throw new Error(
-          "No matching active primary assignment was found."
-        );
-      }
-
-      const entryData = {
-        rosterId,
-        employeeId: allocation.employeeId,
-        brandId: allocation.brandId,
-        processId: allocation.processId,
-        assignmentId: assignment._id,
-
-        workDate: allocation.workDate,
-        shiftName: allocation.shiftName,
-        startTime: allocation.startTime,
-        endTime: allocation.endTime,
-
-        allocationType: "primary",
-        source: "auto_generated",
-        status: "scheduled"
-      };
-
-      const createdEntry = await createRosterEntry(entryData);
-
-      createdEntries.push(createdEntry);
+      const inserted = await RosterEntry.insertMany(entryDocuments, { ordered: true });
+      createdEntries.push(...inserted);
+      // A generated roster is one logical revision, rather than one revision
+      // for every database row written.
+      await Roster.updateOne({ _id: rosterId }, { $inc: { revision: 1 } });
     } catch (error) {
-      failedAllocations.push({
-        allocation,
-        reason: error.message
-      });
+      throw new Error(`Unable to save generated roster entries: ${error.message}`);
     }
   }
 
