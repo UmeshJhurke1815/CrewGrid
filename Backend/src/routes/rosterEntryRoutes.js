@@ -1,0 +1,15 @@
+import express from "express";
+import { authenticateUser } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { validateObjectIdParam } from "../middleware/requestValidation.js";
+import { validateRosterEntryCreate, validateRosterEntryUpdate } from "../middleware/rosterValidation.js";
+import { createRosterEntryController, getAllRosterEntriesController, getRosterEntryController, getEntriesByRosterController, getEntriesByEmployeeController, updateRosterEntryController, cancelRosterEntryController } from "../controllers/rosterEntryController.js";
+const router = express.Router(); router.use(authenticateUser);
+router.get("/roster/:rosterId", authorizeRoles("admin", "pod_lead", "employee"), validateObjectIdParam("rosterId"), getEntriesByRosterController);
+router.get("/employee/:employeeId", authorizeRoles("admin", "pod_lead", "employee"), validateObjectIdParam("employeeId"), getEntriesByEmployeeController);
+router.get("/", authorizeRoles("admin", "pod_lead", "employee"), getAllRosterEntriesController);
+router.post("/", authorizeRoles("admin"), validateRosterEntryCreate, createRosterEntryController);
+router.get("/:entryId", authorizeRoles("admin", "pod_lead", "employee"), validateObjectIdParam("entryId"), getRosterEntryController);
+router.patch("/:entryId", authorizeRoles("admin"), validateObjectIdParam("entryId"), validateRosterEntryUpdate, updateRosterEntryController);
+router.patch("/:entryId/cancel", authorizeRoles("admin"), validateObjectIdParam("entryId"), cancelRosterEntryController);
+export default router;

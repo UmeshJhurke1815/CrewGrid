@@ -1,0 +1,16 @@
+import express from "express";
+import { authenticateUser } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import { validateObjectIdParam } from "../middleware/requestValidation.js";
+import { validateRosterCreate, validateRosterUpdate } from "../middleware/rosterValidation.js";
+import { createRosterController, getAllRostersController, getRosterController, getRostersByMonthController, updateRosterController, generateRosterController, publishRosterController, archiveRosterController } from "../controllers/rosterController.js";
+const router = express.Router(); router.use(authenticateUser);
+router.get("/month/:month/year/:year", authorizeRoles("admin", "pod_lead"), getRostersByMonthController);
+router.get("/", authorizeRoles("admin", "pod_lead"), getAllRostersController);
+router.post("/", authorizeRoles("admin"), validateRosterCreate, createRosterController);
+router.get("/:rosterId", authorizeRoles("admin", "pod_lead"), validateObjectIdParam("rosterId"), getRosterController);
+router.patch("/:rosterId", authorizeRoles("admin"), validateObjectIdParam("rosterId"), validateRosterUpdate, updateRosterController);
+router.post("/:rosterId/generate", authorizeRoles("admin"), validateObjectIdParam("rosterId"), generateRosterController);
+router.patch("/:rosterId/publish", authorizeRoles("admin"), validateObjectIdParam("rosterId"), publishRosterController);
+router.patch("/:rosterId/archive", authorizeRoles("admin"), validateObjectIdParam("rosterId"), archiveRosterController);
+export default router;

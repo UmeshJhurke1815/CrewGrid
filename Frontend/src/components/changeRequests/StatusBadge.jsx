@@ -1,0 +1,5 @@
+const requestStyles = { pending: 'bg-amber-50 text-amber-800', processing: 'bg-blue-50 text-blue-700', plans_generated: 'bg-indigo-50 text-indigo-700', no_valid_plan: 'bg-slate-100 text-slate-700', completed: 'bg-emerald-50 text-emerald-700', failed: 'bg-red-50 text-red-700', cancelled: 'bg-slate-200 text-slate-700' }
+const planStyles = { generated: 'bg-blue-50 text-blue-700', recommended: 'bg-indigo-50 text-indigo-700', approved: 'bg-emerald-50 text-emerald-700', rejected: 'bg-slate-100 text-slate-700', applied: 'bg-emerald-100 text-emerald-800', stale: 'bg-amber-50 text-amber-800', invalid: 'bg-red-50 text-red-700' }
+
+export function RequestStatusBadge({ status }) { return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${requestStyles[status] || 'bg-slate-100 text-slate-700'}`}>{String(status || 'unknown').replaceAll('_', ' ')}</span> }
+export function PlanStatusBadge({ status }) { return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${planStyles[status] || 'bg-slate-100 text-slate-700'}`}>{String(status || 'unknown').replaceAll('_', ' ')}</span> }
