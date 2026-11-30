@@ -5,9 +5,7 @@ import { allocateEmployeesToSlots } from "./employeeAllocationService.js";
 import { validateRosterAllocations } from "./rosterValidationService.js";
 import { generateRosterEntries } from "./rosterEntryGenerationService.js";
 import { buildRosterGenerationSummary } from "./rosterGenerationSummaryService.js";
-import { Roster, RosterEntry } from "../../models/index.js";
-
-import { createRosterConflict } from "../rosterConflictService.js";
+import { Roster, RosterConflict, RosterEntry } from "../../models/index.js";
 
 
 // ============================================
@@ -16,18 +14,22 @@ import { createRosterConflict } from "../rosterConflictService.js";
 
 // Save all detected conflicts to MongoDB.
 const saveRosterConflicts = async (rosterId, conflicts) => {
-  const savedConflicts = [];
+  if (conflicts.length === 0) return [];
 
-  for (const conflict of conflicts) {
-    const savedConflict = await createRosterConflict({
+  // Conflicts were created from the already-loaded roster, employee, brand
+  // and process data.  Saving each one through the general CRUD service
+  // repeated several reference lookups per conflict; this single write is
+  // substantially faster for a monthly roster with many gaps.
+  return RosterConflict.insertMany(
+    conflicts.map((conflict) => ({
       ...conflict,
-      rosterId
-    });
-
-    savedConflicts.push(savedConflict);
-  }
-
-  return savedConflicts;
+      rosterId,
+      status: "open",
+      resolvedBy: null,
+      resolvedAt: null
+    })),
+    { ordered: true }
+  );
 };
 
 const reportProgress = (rosterId, percent, stage, state = "running") =>
