@@ -5,10 +5,7 @@ import Card from '../../components/common/Card.jsx'
 import PageHeader from '../../components/common/PageHeader.jsx'
 import { ErrorPanel, LoadingPanel } from '../../components/common/StatePanel.jsx'
 import { useAuth } from '../../context/authContext.js'
-import { listAssignments } from '../../services/assignmentService.js'
-import { listBrands } from '../../services/brandService.js'
-import { listPods } from '../../services/podService.js'
-import { listProcesses } from '../../services/processService.js'
+import { getDashboardSummary } from '../../services/dashboardService.js'
 import AdminLayout from './AdminLayout.jsx'
 
 const cards = [
@@ -24,9 +21,9 @@ export default function AdminOverview() {
   const [error, setError] = useState('')
   const load = useCallback(async () => {
     try {
-      const results = await Promise.all([listBrands(), listProcesses(), listPods(), listAssignments()])
+      const summary = await getDashboardSummary()
       setError('')
-      setCounts({ brands: results[0].length, processes: results[1].length, pods: results[2].length, assignments: results[3].length })
+      setCounts(summary)
     } catch (requestError) { setError(requestError.message) }
   }, [])
   useEffect(() => { const timer = window.setTimeout(load, 0); return () => window.clearTimeout(timer) }, [load])

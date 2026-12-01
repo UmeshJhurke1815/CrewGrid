@@ -26,6 +26,7 @@ stack trace.
 | GET | `/users/me` | Any authenticated role | Current database-backed user |
 | GET | `/users/admin-dashboard` | Admin | Admin dashboard response |
 | GET | `/users/pod-lead-dashboard` | Pod lead | Pod-lead dashboard response |
+| GET | `/dashboard/summary` | Admin, employee | Lightweight role-specific dashboard summary |
 
 Roles are exactly `admin`, `pod_lead`, and `employee`.
 

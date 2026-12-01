@@ -12,7 +12,7 @@ import assert from "assert";
 // Import Express application after loading environment variables.
 const { default: app } = await import("../app.js");
 
-const { User } = await import("../models/index.js");
+const { Availability, Employee, User } = await import("../models/index.js");
 const { hashPassword } = await import("../services/authService.js");
 
 let passed = 0;
@@ -24,6 +24,7 @@ const testPassword = "TestPassword123";
 let adminUser;
 let podLeadUser;
 let employeeUser;
+let employeeProfile;
 
 let adminToken;
 let podLeadToken;
@@ -130,6 +131,17 @@ const runTests = async () => {
       role: "employee",
       isActive: true
     });
+    employeeProfile = await Employee.create({
+      employeeCode: `${emailPrefix}_employee`,
+      fullName: "Protected API Employee",
+      userId: employeeUser._id
+    });
+    await Availability.create({
+      employeeId: employeeProfile._id,
+      availabilityType: "leave",
+      startDate: new Date("2026-01-10T00:00:00.000Z"),
+      endDate: new Date("2026-01-11T00:00:00.000Z")
+    });
 
     // Login all three users.
     adminToken = await login(adminUser.email);
@@ -205,6 +217,31 @@ const runTests = async () => {
       assert.strictEqual(response.status, 200);
     });
 
+    await test("Admin dashboard summary returns counts without full lists", async () => {
+      const response = await apiRequest("/api/dashboard/summary", adminToken);
+      const data = await response.json();
+
+      assert.strictEqual(response.status, 200);
+      assert.deepStrictEqual(Object.keys(data.data).sort(), ["assignments", "brands", "pods", "processes"]);
+      assert.ok(Object.values(data.data).every(Number.isInteger));
+    });
+
+    await test("Employee dashboard summary returns only its overview data", async () => {
+      const response = await apiRequest("/api/dashboard/summary", employeeToken);
+      const data = await response.json();
+
+      assert.strictEqual(response.status, 200);
+      assert.strictEqual(data.data.nextEntry, null);
+      assert.strictEqual(data.data.latestAvailability.status, "pending");
+      assert.strictEqual(data.data.latestAvailability.employeeId, undefined);
+    });
+
+    await test("Pod Lead cannot access Admin or Employee dashboard summary", async () => {
+      const response = await apiRequest("/api/dashboard/summary", podLeadToken);
+
+      assert.strictEqual(response.status, 403);
+    });
+
     // 7. Employee blocked from Admin dashboard
     await test("Employee cannot access Admin dashboard", async () => {
       const response = await apiRequest(
@@ -270,6 +307,10 @@ const runTests = async () => {
         ]
       }
     });
+    if (employeeProfile) {
+      await Availability.deleteMany({ employeeId: employeeProfile._id });
+      await Employee.deleteOne({ _id: employeeProfile._id });
+    }
 
     // Close temporary server.
     if (server) {
